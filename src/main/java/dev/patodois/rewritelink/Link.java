@@ -1342,7 +1342,7 @@ public final class Link implements AutoCloseable {
 
     /**
      * Queues a collision snapshot, in as many chunks as it needs, and returns its query number. The
-     * chunks go out {@link Wire#COLLISION_PER_POLL} per {@link #poll()}, so a big snapshot never
+     * chunks go out {@link #collisionBurst()} per {@link #poll()}, so a big snapshot never
      * overflows the receiver's socket buffer; a snapshot queued while an older one still has chunks
      * waiting replaces them (the receiver would discard the old query anyway).
      *
@@ -1365,9 +1365,29 @@ public final class Link implements AutoCloseable {
         return query;
     }
 
-    /** Sends up to {@link Wire#COLLISION_PER_POLL} queued collision chunks. */
+    /**
+     * Revision 9 (CONTRACT.md 9.5): the collision datagrams one {@link #poll()} sends at most. At most
+     * {@link Wire#COLLISION_PER_POLL}, fewer where the system granted this side's UDP socket a small receive buffer, as a
+     * stock Linux does (8 there); see {@link Wire#collisionBurst(long)}. It is read from the socket of the moment, so it can
+     * change when a new session opens a new socket. The peer is on this machine and asked for the same buffer, so what this
+     * socket was granted is what the peer's datagrams arrive in; Linux reports twice what {@code net.core.rmem_max} lets it
+     * keep, and a full 8 KiB chunk costs about 16.5 KB of that on loopback.
+     */
+    public synchronized int collisionBurst() {
+        int granted;
+        try {
+            granted = udp.getOption(StandardSocketOptions.SO_RCVBUF);
+        } catch (IOException | RuntimeException e) {
+            granted = 0;
+        }
+        return Wire.collisionBurst(granted);
+    }
+
+    /** Sends up to {@link #collisionBurst()} queued collision chunks. */
     private void pumpCollision() {
-        for (int i = 0; i < Wire.COLLISION_PER_POLL && !collisionQueue.isEmpty(); i++) {
+        if (collisionQueue.isEmpty()) return;
+        int burst = collisionBurst();
+        for (int i = 0; i < burst && !collisionQueue.isEmpty(); i++) {
             try {
                 send(new Datagram.CollisionMsg(collisionQueue.poll()));
             } catch (WireException e) {

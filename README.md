@@ -1,7 +1,7 @@
 <h1 align="center"><img src="docs/title.png" alt="link-java" width="289"></h1>
 
 link-java implements the **rewrite-bridge passthrough link protocol v1** for **Java game-mod and plugin developers**, enabling a game to act as a host or guest alongside other games. The protocol is defined by
-`docs/CONTRACT.md` in the `rewrite-bridge` repository (revision 8); this library is one
+`docs/CONTRACT.md` in the `rewrite-bridge` repository (revision 9); this library is one
 implementation of it, tested against the Rust reference peers (`fake_host`, `fake_guest`), which come with
 the [`rewrite-bridge`](https://crates.io/crates/rewrite-bridge) crate:
 `cargo install rewrite-bridge --version 0.4.0 --features link --examples`.
@@ -20,6 +20,16 @@ the [`rewrite-bridge`](https://crates.io/crates/rewrite-bridge) crate:
   synchronized so a game thread may send while a helper thread polls (`LinkRunner` is that helper
   thread). A guest with an endpoint file reads that small file before each connection attempt, and the
   link prints one line to `System.err` once per session when the peer passes 1024 live entities.
+
+## Contract revision 9
+
+Revision 9 (section 9.5) sizes the collision burst to the receive buffer: a `poll()` sends at most
+`Wire.collisionBurst(granted)` collision datagrams, `granted / 49152` from 1 to 32, where `granted` is the `SO_RCVBUF`
+the system reports for the link's own UDP socket after the request for 4 MiB (8 if it cannot be read).
+`Link.collisionBurst()` reads the link's value from its socket of the moment. A stock Linux grants 425984
+(`net.core.rmem_max` 212992, reported twice), so the burst is 8 there; macOS and Windows grant the 4 MiB and keep 32.
+Before, it was 32 everywhere, and on a stock Linux, where 26 full chunks fill the buffer, a 400-chunk snapshot never
+completed (the two "review M2" tests failed there). Nothing on the wire changed.
 
 ## Contract revision 8
 
@@ -202,7 +212,7 @@ Revision 4: what the code review of both implementations changed, in the order o
 12 of `CONTRACT.md` has the reasons):
 
 - **`Link.sendCollision` queues.** It returns the query number at once, and each `poll()` sends at most
-  32 collision datagrams (`Wire.COLLISION_PER_POLL`), so keep polling after a big snapshot. A snapshot
+  32 collision datagrams (`Wire.COLLISION_PER_POLL`; revision 9: `Link.collisionBurst()`, 8 on a stock Linux), so keep polling after a big snapshot. A snapshot
   queued while an older one still has chunks waiting replaces them. Receivers ask for a 4 MiB UDP buffer.
 - **Poses need a `spawn`.** A receiver keeps pose state only for entities the peer spawned (at most
   1024 live ones, `Wire.MAX_ENTITIES`); poses of other ids are dropped and counted in

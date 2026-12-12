@@ -49,8 +49,33 @@ public final class Wire {
     /** The range of {@code heartbeat_ms} a hello may announce (CONTRACT.md 8). */
     public static final int MIN_HEARTBEAT_MS = 10;
     public static final int MAX_HEARTBEAT_MS = 10_000;
-    /** Collision datagrams one {@link Link#poll()} sends at most (CONTRACT.md 9.5). */
+    /**
+     * Collision datagrams one {@link Link#poll()} sends at most, whatever the receive buffer (CONTRACT.md 9.5). The burst a
+     * link really uses is {@link #collisionBurst(long)} of its own socket's buffer, never more than this; see
+     * {@link Link#collisionBurst()}.
+     */
     public static final int COLLISION_PER_POLL = 32;
+    /**
+     * Revision 9 (CONTRACT.md 9.5): the bytes of receive buffer a sender counts for each collision datagram of a burst, a
+     * third of the buffer at 16384 bytes a datagram, which is what Linux charges a full chunk on loopback.
+     */
+    public static final int COLLISION_BUFFER_PER_DATAGRAM = 3 * 16384;
+    /** Revision 9 (CONTRACT.md 9.5): the burst of a sender that cannot read the receive buffer it was granted. */
+    public static final int COLLISION_BURST_UNKNOWN = 8;
+
+    /**
+     * Revision 9 (CONTRACT.md 9.5): the collision datagrams one poll sends at most, given the receive buffer the system
+     * reports for this side's own UDP socket after the request for {@link #RECV_BUFFER_BYTES}; 0 or less means it could not
+     * be read. The peer is on the same machine and asks for the same buffer, so this is the buffer its datagrams arrive in:
+     * {@code granted / 49152}, at least 1, at most {@link #COLLISION_PER_POLL}; {@link #COLLISION_BURST_UNKNOWN} without a
+     * value. A stock Linux caps the buffer at net.core.rmem_max (212992), reports twice that, and gets 8; macOS and Windows
+     * grant the 4 MiB and get 32.
+     */
+    public static int collisionBurst(long granted) {
+        if (granted <= 0) return COLLISION_BURST_UNKNOWN;
+        long fit = granted / COLLISION_BUFFER_PER_DATAGRAM;
+        return fit < 1 ? 1 : fit > COLLISION_PER_POLL ? COLLISION_PER_POLL : (int) fit;
+    }
     /** The UDP receive buffer a receiver asks for, in bytes (CONTRACT.md 2); the OS may grant less. */
     public static final int RECV_BUFFER_BYTES = 4 << 20;
 

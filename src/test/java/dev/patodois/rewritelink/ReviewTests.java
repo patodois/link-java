@@ -380,6 +380,17 @@ final class ReviewTests {
             }
         });
 
+        test("revision 9: the collision burst follows the granted receive buffer", () -> {
+            eq(Wire.collisionBurst(0), 8, "unknown");
+            eq(Wire.collisionBurst(1), 1, "tiny");
+            eq(Wire.collisionBurst(49152), 1, "one third");
+            eq(Wire.collisionBurst(212992), 4, "stock Linux without the request");
+            eq(Wire.collisionBurst(425984), 8, "stock Linux with it");
+            eq(Wire.collisionBurst(4 << 20), 32, "macOS and Windows");
+            eq(Wire.collisionBurst(32L * 49152 - 1), 31, "just under 32");
+            eq(Wire.collisionBurst(Long.MAX_VALUE), 32, "huge");
+        });
+
         test("review M2: collision chunks are paced per poll and a newer snapshot replaces queued ones", () -> {
             try (Pair p = new Pair()) {
                 List<float[]> big = new ArrayList<>();
@@ -390,7 +401,10 @@ final class ReviewTests {
                 p.host.sendCollision(new float[3], 16f, big);
                 p.host.poll();
                 long sent = p.host.datagramsSent - before;
-                check(sent >= 1 && sent <= 33, "one sendCollision and one poll put " + sent + " datagrams on the wire");
+                int burst = p.host.collisionBurst();
+                check(burst >= 1 && burst <= Wire.COLLISION_PER_POLL, "burst " + burst);
+                // the burst of chunks, and possibly a heartbeat that fell due in the same poll
+                check(sent >= burst && sent <= burst + 1, "one sendCollision and one poll put " + sent + " datagrams on the wire, burst " + burst);
 
                 // A second snapshot while the first still waits: the first's chunks are dropped.
                 long before2 = p.host.datagramsSent;

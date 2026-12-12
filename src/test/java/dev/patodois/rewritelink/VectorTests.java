@@ -62,7 +62,7 @@ final class VectorTests {
      * rewrite-bridge (it copies the directory and prints {@code VECTORS_DIGEST = ...}) and paste the printed digest
      * here.
      */
-    static final String VECTORS_DIGEST = "89fc38b3aaf18e095cc14e12bc8f008d3d54d0087bca48b202b81ebe5871f24f";
+    static final String VECTORS_DIGEST = "fbc0e8eb18d438475c256d88c3e2d56dee9f8cc202abe6006e47e4c99a0b7a39";
 
     /** Vectors this implementation fails, id to reason (put them here). Empty when it passes them all. */
     static final Map<String, String> KNOWN_DISAGREEMENTS = new LinkedHashMap<>();

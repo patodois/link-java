@@ -1,7 +1,7 @@
 # Agent guide
 
 link-java implements rewrite-bridge's passthrough link protocol for Java game mods and plugins.
-It supplies host and guest roles for protocol v1, contract revision 8, and is bundled by minecraft-link.
+It supplies host and guest roles for protocol v1, contract revision 9, and is bundled by minecraft-link.
 
 ## Toolchain, build and CI
 
